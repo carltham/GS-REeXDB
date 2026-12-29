@@ -1,7 +1,9 @@
-// A database in one file, with SQLite. Needs text.reex from REeX+, and
-// database.c. What goes wrong is written to standard error.
+// A database in one file, with SQLite. The program is linked with database.c.
+// What goes wrong is written to standard error.
 //
 // SPDX-License-Identifier: GPL-2.0-or-later WITH eCos-exception-2.0
+
+import "REeXPlus/text"
 
 class Database {
     private handle: int;

@@ -1,5 +1,4 @@
 // Models kept in a database: each class says once, in map(), what its columns are.
-// Needs database.reex.
 //
 //     class Door implements Entity {
 //         private id: int;
@@ -17,6 +16,9 @@
 // set before it is saved.
 //
 // SPDX-License-Identifier: GPL-2.0-or-later WITH eCos-exception-2.0
+
+import "REeXPlus/text"
+import "database"
 
 interface Entity {
     table(): string;

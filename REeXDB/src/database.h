@@ -1,4 +1,4 @@
-/* What database.reex calls in database.c. Give it to gcc with -include.
+/* What database.rx calls in database.c. Give it to gcc with -include.
  *
  * SPDX-License-Identifier: GPL-2.0-or-later WITH eCos-exception-2.0
  */
