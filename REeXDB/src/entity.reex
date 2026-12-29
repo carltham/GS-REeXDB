@@ -1,0 +1,272 @@
+// Models kept in a database: each class says once, in map(), what its columns are.
+// Needs database.reex.
+//
+//     class Door implements Entity {
+//         private id: int;
+//         private street: Text;
+//
+//         factory blank() { }
+//         table(): string { return "Door"; }
+//         map(row: Row): void {
+//             this.id = row.key(this.id);
+//             this.street = row.column("street", this.street);
+//         }
+//     }
+//
+// A new entity has the id 0, and gets its own when it is saved. Every Text in it is
+// set before it is saved.
+//
+// SPDX-License-Identifier: GPL-2.0-or-later WITH eCos-exception-2.0
+
+interface Entity {
+    table(): string;
+    map(row: Row): void;
+}
+
+// What an entity's map() is called with. Each method takes the field's value, and gives
+// the value the field is to have: the same one, or the one from the database.
+class Row {
+    private doing: int; // 0 lists the columns, 1 gives the values, 2 reads them, 3 sets the id, 4 adds missing columns, 5 asks for the id
+    private statement: Statement;
+    private database: Database;
+    private name: string;
+    private id: int;
+    private names: Text;     // street, house
+    private kinds: Text;     // street text not null default '', house ...
+    private values: Text;    // :street, :house
+    private changes: Text;   // street = :street, house = :house
+    private fine: bool;
+
+    factory listing() {
+        this.doing = 0;
+        this.names = Text.create();
+        this.kinds = Text.create();
+        this.values = Text.create();
+        this.changes = Text.create();
+    }
+    factory giving(statement: Statement) { this.doing = 1; this.statement = statement; }
+    factory reading(statement: Statement) { this.doing = 2; this.statement = statement; }
+    factory naming(id: int) { this.doing = 3; this.id = id; }
+    factory asking() { this.doing = 5; }
+    factory adding(database: Database, table: string) {
+        this.doing = 4;
+        this.database = database;
+        this.name = table;
+        this.fine = true;
+    }
+
+    // The entity's id, called "id" in the database.
+    key(id: int): int {
+        if (this.doing == 5) { this.id = id; }
+        if (this.doing == 2) { return this.statement.numberAt("id"); }
+        if (this.doing == 3) { return this.id; }
+        return id;
+    }
+
+    column(name: string, value: Text): Text {
+        this.describeColumn(name, "text not null default ''", "");
+        if (this.doing == 1) { this.statement.giveText(name, value); }
+        if (this.doing == 2) { return this.statement.textAt(name); }
+        return value;
+    }
+
+    integer(name: string, value: int): int {
+        this.describeColumn(name, "integer not null default 0", "");
+        return this.passNumber(name, value);
+    }
+
+    // The id of the entity this one belongs to. It has to be there, and when it is
+    // removed, this one is removed with it.
+    owner(name: string, table: string, id: int): int {
+        this.describeColumn(name, "integer references ", table);
+        return this.passNumber(name, id);
+    }
+
+    passNumber(name: string, value: int): int {
+        if (this.doing == 1) { this.statement.giveNumber(name, value); }
+        if (this.doing == 2) { return this.statement.numberAt(name); }
+        return value;
+    }
+
+    describeColumn(name: string, kind: string, table: string): void {
+        if (this.doing != 0 && this.doing != 4) { return; }
+        let column = Text.of(name);
+        column.add(32);
+        column.addLiteral(kind);
+        if (Text.of(table).length() > 0) {
+            column.addLiteral(table);
+            column.addLiteral("(id) on delete cascade");
+        }
+        if (this.doing == 4) {
+            this.addMissing(name, column);
+            return;
+        }
+        if (this.names.length() > 0) {
+            this.names.addLiteral(", ");
+            this.kinds.addLiteral(", ");
+            this.values.addLiteral(", ");
+            this.changes.addLiteral(", ");
+        }
+        this.names.addLiteral(name);
+        this.kinds.addText(column);
+        this.values.addLiteral(":");
+        this.values.addLiteral(name);
+        this.changes.addLiteral(name);
+        this.changes.addLiteral(" = :");
+        this.changes.addLiteral(name);
+    }
+
+    addMissing(name: string, column: Text): void {
+        let there = this.database.ask(Text.of("select count(*) as many from pragma_table_info(:table) where lower(name) = lower(:name)"));
+        there.giveText("table", Text.of(this.name));
+        there.giveText("name", Text.of(name));
+        let missing = there.advance() && there.numberAt("many") == 0;
+        if (there.hasFailed()) { this.fine = false; }
+        there.finish();
+        if (!missing) { return; }
+        let sql = Text.of("alter table ");
+        sql.addLiteral(this.name);
+        sql.addLiteral(" add column ");
+        sql.addText(column);
+        if (!this.database.ask(sql).finished()) { this.fine = false; }
+    }
+
+    isFine(): bool { return this.fine; }
+    kept(): int { return this.id; }
+    allNames(): Text { return this.names; }
+    allKinds(): Text { return this.kinds; }
+    allValues(): Text { return this.values; }
+    allChanges(): Text { return this.changes; }
+}
+
+// The entities of a database.
+class Models {
+    private database: Database;
+
+    factory within(database: Database) { this.database = database; }
+
+    // Makes the entity's table if it is not there, and adds columns that are missing. Called
+    // once for each class when the program starts, owners first; false if it failed.
+    prepare(entity: Entity): bool {
+        let row = Row.listing();
+        entity.map(row);
+        let sql = Text.of("create table if not exists ");
+        sql.addLiteral(entity.table());
+        sql.addLiteral(" (id integer primary key autoincrement, ");
+        sql.addText(row.allKinds());
+        sql.addLiteral(")");
+        if (!this.database.ask(sql).finished()) { return false; }
+        let missing = Row.adding(this.database, entity.table());
+        entity.map(missing);
+        return missing.isFine();
+    }
+
+    // Adds a new entity, and gives it its id, or changes the one with its id; false if it failed.
+    store(entity: Entity): bool {
+        let row = Row.listing();
+        entity.map(row);
+        let id = this.idOf(entity);
+        let sql = Text.create();
+        if (id == 0) {
+            sql.addLiteral("insert into ");
+            sql.addLiteral(entity.table());
+            sql.addLiteral(" (");
+            sql.addText(row.allNames());
+            sql.addLiteral(") values (");
+            sql.addText(row.allValues());
+            sql.addLiteral(")");
+        } else {
+            sql.addLiteral("update ");
+            sql.addLiteral(entity.table());
+            sql.addLiteral(" set ");
+            sql.addText(row.allChanges());
+            sql.addLiteral(" where id = :id");
+        }
+        let statement = this.database.ask(sql);
+        entity.map(Row.giving(statement));
+        if (id != 0) { statement.giveNumber("id", id); }
+        if (!statement.finished()) { return false; }
+        if (id == 0) { entity.map(Row.naming(this.database.lastId())); }
+        return true;
+    }
+
+    // Removes an entity, and those that belong to it; false if it failed.
+    discard(entity: Entity): bool {
+        let sql = Text.of("delete from ");
+        sql.addLiteral(entity.table());
+        sql.addLiteral(" where id = :id");
+        let statement = this.database.ask(sql);
+        statement.giveNumber("id", this.idOf(entity));
+        return statement.finished();
+    }
+
+    // Fills an entity with the one that has an id; false if there is none.
+    fetch(entity: Entity, id: int): bool {
+        let query = Text.of("from ");
+        query.addLiteral(entity.table());
+        query.addLiteral(" where id = :id");
+        let found = this.search(entity, query);
+        found.giveNumber("id", id);
+        let there = found.advance();
+        if (there) { found.into(entity); }
+        found.finish();
+        return there;
+    }
+
+    // Finds entities of a class, as "from Door where street = :street order by house":
+    //
+    //     let found = models.find(Door.blank(), "from Door order by house");
+    //     while (found.advance()) {
+    //         let door = Door.blank();
+    //         found.into(door);
+    //     }
+    find(entity: Entity, query: string): Found { return this.search(entity, Text.of(query)); }
+
+    search(entity: Entity, query: Text): Found {
+        let row = Row.listing();
+        entity.map(row);
+        let sql = Text.of("select id, ");
+        sql.addText(row.allNames());
+        sql.add(32);
+        sql.addText(query);
+        return Found.of(this.database.ask(sql));
+    }
+
+    // Counts what a question finds: "from Door where house = :house". Its values are given to
+    // what comes back, and total() gives the number, or -1 if it failed.
+    counting(query: string): Found {
+        let sql = Text.of("select count(*) as many ");
+        sql.addLiteral(query);
+        return Found.of(this.database.ask(sql));
+    }
+
+    idOf(entity: Entity): int {
+        let row = Row.asking();
+        entity.map(row);
+        return row.kept();
+    }
+}
+
+// What a question found, one entity at a time.
+class Found {
+    private statement: Statement;
+
+    factory of(statement: Statement) { this.statement = statement; }
+
+    giveText(name: string, value: Text): void { this.statement.giveText(name, value); }
+    giveNumber(name: string, value: int): void { this.statement.giveNumber(name, value); }
+
+    // As in Statement.
+    advance(): bool { return this.statement.advance(); }
+    hasFailed(): bool { return this.statement.hasFailed(); }
+    finish(): void { this.statement.finish(); }
+
+    into(entity: Entity): void { entity.map(Row.reading(this.statement)); }
+
+    total(): int {
+        let many = 0 - 1;
+        if (this.statement.advance()) { many = this.statement.numberAt("many"); }
+        this.statement.finish();
+        return many;
+    }
+}
