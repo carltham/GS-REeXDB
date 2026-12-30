@@ -1,0 +1,10 @@
+{
+  "name": "REeXDB",
+  "source": "src",
+  "needs": ["REeXPlus"],
+  "c": {
+    "files": ["src/database.c"],
+    "headers": ["src/database.h"],
+    "libraries": ["sqlite3"]
+  }
+}
