@@ -1,0 +1,226 @@
+// Entities are saved, changed, found and removed.
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+import "REeXPlus/arguments"
+import "REeXPlus/file"
+import "REeXPlus/path"
+import "REeXPlus/text"
+import "REeXDB/database"
+import "REeXDB/models"
+import "REeXT/spec"
+import "shelf/book"
+import "shelf/shelf"
+import "widerShelf"
+
+class ModelsTest extends Spec {
+    private database: Database;
+    private models: Models;
+    private times: int;
+
+    factory create() {
+        describe("models", () => {
+            beforeEach(() => { openNew(); });
+
+            describe("tables", () => {
+                it("are made, and left when they are there", () => {
+                    expect(prepare()).toBe(true);
+                    expect(prepare()).toBe(true);
+                });
+
+                it("get the columns that are new, and keep what is in them", () => {
+                    prepare();
+                    this.models.store(Shelf.in(Text.of("kitchen")));
+                    reopen();
+                    let wider = WiderShelf.blank();
+
+                    expect(this.models.prepare(wider)).toBe(true);
+
+                    expect(this.models.fetch(wider, 1)).toBe(true);
+                    expect(wider.isPlain()).toBe(true);
+                });
+            });
+
+            describe("an entity", () => {
+                beforeEach(() => { prepare(); });
+
+                it("gets its id when it is saved", () => {
+                    let shelf = Shelf.in(Text.of("hall"));
+
+                    expect(this.models.store(shelf)).toBe(true);
+
+                    expect(shelf.number()).toBe(1);
+                });
+
+                it("is changed, and fetched by its id with its text as it was", () => {
+                    let shelf = Shelf.in(Text.of("hall"));
+                    this.models.store(shelf);
+                    shelf.moveTo(Text.of("k\u00f6k 'x'; drop table Shelf; --"));
+
+                    expect(this.models.store(shelf)).toBe(true);
+
+                    expect(shelf.number()).toBe(1);
+                    let same = Shelf.blank();
+                    expect(this.models.fetch(same, 1)).toBe(true);
+                    expect(same.place()).toBe("k\u00f6k 'x'; drop table Shelf; --");
+                });
+
+                it("is not fetched by an id that is not there", () => {
+                    expect(this.models.fetch(Shelf.blank(), 9)).toBe(false);
+                });
+
+                it("does not get an id that was another's", () => {
+                    let first = Shelf.in(Text.of("hall"));
+                    this.models.store(first);
+                    this.models.discard(first);
+                    let last = Shelf.in(Text.of("kitchen"));
+
+                    this.models.store(last);
+
+                    expect(last.number()).toBe(2);
+                });
+            });
+
+            describe("entities that belong to another", () => {
+                beforeEach(() => { fill(); });
+
+                it("are saved", () => {
+                    expect(this.models.store(Book.on(1, Text.of("C"), 1))).toBe(true);
+                });
+
+                it("are refused when the owner is not there", () => {
+                    expect(this.models.store(Book.on(9, Text.of("C"), 1))).toBe(false);
+                });
+
+                it("are removed with it", () => {
+                    let shelf = Shelf.blank();
+                    this.models.fetch(shelf, 1);
+
+                    expect(this.models.discard(shelf)).toBe(true);
+
+                    expect(books()).toBe(0);
+                });
+            });
+
+            describe("questions", () => {
+                beforeEach(() => { fill(); });
+
+                it("find entities, in order", () => {
+                    let found = this.models.find(Book.blank(), "from Book where shelf = :shelf order by title");
+                    found.giveNumber("shelf", 1);
+                    let titles = Text.create();
+                    let pages = 0;
+                    while (found.advance()) {
+                        let book = Book.blank();
+                        found.into(book);
+                        titles.addText(book.called());
+                        pages = pages + book.length();
+                    }
+
+                    expect(titles).toBe("AB");
+                    expect(pages).toBe(300 - 7);
+                    expect(found.hasFailed()).toBe(false);
+                });
+
+                it("count entities", () => {
+                    let one = this.models.counting("from Book where title = :title");
+                    one.giveText("title", Text.of("A"));
+
+                    expect(one.total()).toBe(1);
+                });
+
+                it("do not fail when nothing is found", () => {
+                    let empty = this.models.find(Book.blank(), "from Book where title = 'Z'");
+
+                    expect(empty.advance()).toBe(false);
+                    expect(empty.hasFailed()).toBe(false);
+                });
+
+                it("fail when they are wrong", () => {
+                    let wrong = this.models.find(Book.blank(), "from Nothing");
+
+                    expect(wrong.advance()).toBe(false);
+                    expect(wrong.hasFailed()).toBe(true);
+                });
+
+                it("fail when they are given a value that they do not ask for", () => {
+                    let missing = this.models.find(Book.blank(), "from Book where title = :title");
+                    missing.giveText("name", Text.of("A"));
+
+                    expect(missing.advance()).toBe(false);
+                    expect(missing.hasFailed()).toBe(true);
+                });
+            });
+
+            describe("changes together", () => {
+                beforeEach(() => {
+                    fill();
+                    this.database.begin();
+                    this.models.store(Book.on(1, Text.of("D"), 1));
+                });
+
+                it("are undone", () => {
+                    this.database.rollback();
+
+                    expect(books()).toBe(2);
+                });
+
+                it("are kept", () => {
+                    expect(this.database.commit()).toBe(true);
+
+                    expect(books()).toBe(3);
+                });
+            });
+
+            describe("a database", () => {
+                it("is open until it is closed", () => {
+                    expect(this.database.isOpen()).toBe(true);
+
+                    this.database.closeDatabase();
+
+                    expect(this.database.isOpen()).toBe(false);
+                });
+
+                it("is not another kind of file", () => {
+                    let path = inFolder("other.db");
+                    File.at(path).write(Text.of("This is not a database, and it is longer than a hundred bytes, which is what the header of one takes; so there."));
+
+                    expect(Models.within(Database.open(path)).prepare(Shelf.blank())).toBe(false);
+                });
+            });
+        });
+    }
+
+    // A new database, without tables.
+    private openNew(): void {
+        this.times = this.times + 1;
+        open();
+    }
+
+    private open(): void {
+        let path = inFolder("shelf");
+        path.addNumber(this.times);
+        this.database = Database.open(path);
+        this.models = Models.within(this.database);
+    }
+
+    private reopen(): void {
+        this.database.closeDatabase();
+        open();
+    }
+
+    // The path of a file in the empty folder that the test is given.
+    private inFolder(name: string): Text { return Path.of(Arguments.read().argument(1)).to(Text.of(name)).text(); }
+
+    private prepare(): bool { return this.models.prepare(Shelf.blank()) && this.models.prepare(Book.blank()); }
+
+    // A shelf with two books.
+    private fill(): void {
+        prepare();
+        this.models.store(Shelf.in(Text.of("hall")));
+        this.models.store(Book.on(1, Text.of("B"), 300));
+        this.models.store(Book.on(1, Text.of("A"), 0 - 7));
+    }
+
+    private books(): int { return this.models.counting("from Book").total(); }
+}
