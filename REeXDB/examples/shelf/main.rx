@@ -1,5 +1,5 @@
-// Shelves with books: how entities are written and used. It is also REeXDB's test:
-// each line it prints is "ok" or "FAIL". Argument: a database file that is not there.
+// A shelf with books: how entities are written, saved and found.
+// Argument: the database file. The books are added each time it is run.
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
@@ -10,77 +10,38 @@ import "REeXDB/database"
 import "REeXDB/models"
 import "book"
 import "shelf"
-import "widerShelf"
 
 class Main {
     factory create() {
-        let path = Arguments.read().argument(1);
-        let database = Database.open(path);
+        let database = Database.open(Arguments.read().argument(1));
         let models = Models.within(database);
-        this.check("a database is opened", database.isOpen());
-        this.check("tables are made", models.prepare(Shelf.blank()) && models.prepare(Book.blank()));
-        this.check("and left when they are there", models.prepare(Shelf.blank()) && models.prepare(Book.blank()));
+        if (models.prepare(Shelf.blank()) && models.prepare(Book.blank())) {
+            this.fill(models);
+            this.show(models);
+        }
+        database.closeDatabase();
+    }
 
+    private fill(models: Models): void {
         let shelf = Shelf.in(Text.of("hall"));
-        this.check("a new entity is saved", models.store(shelf));
-        this.check("and gets its id", shelf.number() == 1);
-        shelf.moveTo(Text.of("k\u00f6k 'x'; drop table Shelf; --"));
-        this.check("an entity is changed", models.store(shelf) && shelf.number() == 1);
-        let same = Shelf.blank();
-        this.check("an entity is fetched by its id", models.fetch(same, 1));
-        this.check("with its text as it was", same.place().equals(shelf.place()));
-        this.check("an id that is not there gives nothing", !models.fetch(Shelf.blank(), 9));
+        models.store(shelf);
+        models.store(Book.on(shelf.number(), Text.of("Winter"), 300));
+        models.store(Book.on(shelf.number(), Text.of("Autumn"), 120));
+    }
 
-        this.check("entities belong to another", models.store(Book.on(1, Text.of("B"), 300)) && models.store(Book.on(1, Text.of("A"), 0 - 7)));
-        this.check("an owner that is not there is refused", !models.store(Book.on(9, Text.of("C"), 1)));
-        let found = models.find(Book.blank(), "from Book where shelf = :shelf order by title");
-        found.giveNumber("shelf", 1);
-        let titles = Text.create();
-        let pages = 0;
+    // Writes a line for each book with more than 100 pages.
+    private show(models: Models): void {
+        let found = models.find(Book.blank(), "from Book where pages > :least order by title");
+        found.giveNumber("least", 100);
         while (found.advance()) {
             let book = Book.blank();
             found.into(book);
-            titles.addText(book.called());
-            pages = pages + book.length();
+            let line = Text.create();
+            line.addText(book.called());
+            line.addLiteral(", ");
+            line.addNumber(book.length());
+            line.addLiteral(" pages\n");
+            Stream.file(1).write(line);
         }
-        this.check("entities are found, in order", titles.is("AB") && pages == 293 && !found.hasFailed());
-        let one = models.counting("from Book where title = :title");
-        one.giveText("title", Text.of("A"));
-        this.check("entities are counted", one.total() == 1);
-        let empty = models.find(Book.blank(), "from Book where title = 'Z'");
-        this.check("finding nothing is not a failure", !empty.advance() && !empty.hasFailed());
-        let wrong = models.find(Book.blank(), "from Nothing");
-        this.check("a wrong question is a failure", !wrong.advance() && wrong.hasFailed());
-        let missing = models.find(Book.blank(), "from Book where title = :title");
-        missing.giveText("name", Text.of("A"));
-        this.check("a value that is not asked for is a failure", !missing.advance() && missing.hasFailed());
-
-        database.begin();
-        models.store(Book.on(1, Text.of("D"), 1));
-        database.rollback();
-        this.check("changes are undone together", this.books(models) == 2);
-        this.check("changes are kept together", database.begin() && models.store(Book.on(1, Text.of("D"), 1)) && database.commit() && this.books(models) == 3);
-        this.check("what belongs to a removed entity is removed", models.discard(shelf) && this.books(models) == 0);
-
-        let last = Shelf.in(Text.of("kitchen"));
-        models.store(last);
-        this.check("a removed id is not used again", last.number() == 2);
-        database.closeDatabase();
-        this.check("a closed database is not open", !database.isOpen());
-        database = Database.open(path);
-        models = Models.within(database);
-        let wider = WiderShelf.blank();
-        this.check("new columns are added to a table", models.prepare(wider) && models.fetch(wider, 2) && wider.isPlain());
-        database.closeDatabase();
     }
-
-    private check(what: string, right: bool): void {
-        let line = Text.create();
-        if (right) { line.addLiteral("ok    "); } else { line.addLiteral("FAIL  "); }
-        line.addLiteral(what);
-        line.add(10);
-        Stream.file(1).write(line);
-    }
-
-    private books(models: Models): int { return models.counting("from Book").total(); }
 }

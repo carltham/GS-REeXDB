@@ -1,6 +1,7 @@
 {
   "name": "REeXDB",
   "source": "src",
+  "folders": { "shelf": "examples/shelf" },
   "needs": ["REeXPlus"],
   "c": {
     "files": ["src/database.c"],
