@@ -1,0 +1,32 @@
+// A book on a shelf.
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+import "REeXPlus/text"
+import "REeXDB/entity"
+import "REeXDB/row"
+
+class Book implements Entity {
+    private id: int;
+    private shelf: int;
+    private title: Text;
+    private pages: int;
+
+    factory blank() { }
+    factory on(shelf: int, title: Text, pages: int) {
+        this.shelf = shelf;
+        this.title = title;
+        this.pages = pages;
+    }
+
+    table(): string { return "Book"; }
+    map(row: Row): void {
+        this.id = row.key(this.id);
+        this.shelf = row.owner("shelf", "Shelf", this.shelf);
+        this.title = row.column("title", this.title);
+        this.pages = row.integer("pages", this.pages);
+    }
+
+    called(): Text { return this.title; }
+    length(): int { return this.pages; }
+}

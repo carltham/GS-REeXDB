@@ -1,0 +1,36 @@
+// Adds the columns that an entity has and its table lacks.
+//
+// SPDX-License-Identifier: GPL-2.0-or-later WITH eCos-exception-2.0
+
+import "REeXPlus/text"
+import "columns"
+import "REeXDB/database"
+
+class ColumnAdder extends Columns {
+    private database: Database;
+    private table: string;
+    private fine: bool;
+
+    factory to(table: string, database: Database) {
+        this.table = table;
+        this.database = database;
+        this.fine = true;
+    }
+
+    describe(name: string, column: Text): void {
+        let there = this.database.ask(Text.of("select count(*) as many from pragma_table_info(:table) where lower(name) = lower(:name)"));
+        there.giveText("table", Text.of(this.table));
+        there.giveText("name", Text.of(name));
+        let missing = there.advance() && there.numberAt("many") == 0;
+        if (there.hasFailed()) { this.fine = false; }
+        there.finish();
+        if (!missing) { return; }
+        let sql = Text.of("alter table ");
+        sql.addLiteral(this.table);
+        sql.addLiteral(" add column ");
+        sql.addText(column);
+        if (!this.database.ask(sql).finished()) { this.fine = false; }
+    }
+
+    isFine(): bool { return this.fine; }
+}

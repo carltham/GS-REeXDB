@@ -1,0 +1,113 @@
+// The entities of a database.
+//
+// SPDX-License-Identifier: GPL-2.0-or-later WITH eCos-exception-2.0
+
+import "REeXPlus/text"
+import "database"
+import "entity"
+import "found"
+import "REeXDB/rows/columnAdder"
+import "REeXDB/rows/columnList"
+import "REeXDB/rows/idFinder"
+import "REeXDB/rows/idGiver"
+import "REeXDB/rows/rowWriter"
+
+class Models {
+    private database: Database;
+
+    factory within(database: Database) { this.database = database; }
+
+    // Makes the entity's table if it is not there, and adds columns that are missing. Called
+    // once for each class when the program starts, owners first; false if it failed.
+    prepare(entity: Entity): bool {
+        let columns = ColumnList.of(entity);
+        let sql = Text.of("create table if not exists ");
+        sql.addLiteral(entity.table());
+        sql.addLiteral(" (id integer primary key autoincrement, ");
+        sql.addText(columns.allKinds());
+        sql.addLiteral(")");
+        if (!this.database.ask(sql).finished()) { return false; }
+        let missing = ColumnAdder.to(entity.table(), this.database);
+        entity.map(missing);
+        return missing.isFine();
+    }
+
+    // Adds a new entity, and gives it its id, or changes the one with its id; false if it failed.
+    store(entity: Entity): bool {
+        let columns = ColumnList.of(entity);
+        let id = this.idOf(entity);
+        let sql = Text.create();
+        if (id == 0) {
+            sql.addLiteral("insert into ");
+            sql.addLiteral(entity.table());
+            sql.addLiteral(" (");
+            sql.addText(columns.allNames());
+            sql.addLiteral(") values (");
+            sql.addText(columns.allValues());
+            sql.addLiteral(")");
+        } else {
+            sql.addLiteral("update ");
+            sql.addLiteral(entity.table());
+            sql.addLiteral(" set ");
+            sql.addText(columns.allChanges());
+            sql.addLiteral(" where id = :id");
+        }
+        let statement = this.database.ask(sql);
+        entity.map(RowWriter.to(statement));
+        if (id != 0) { statement.giveNumber("id", id); }
+        if (!statement.finished()) { return false; }
+        if (id == 0) { entity.map(IdGiver.of(this.database.lastId())); }
+        return true;
+    }
+
+    // Removes an entity, and those that belong to it; false if it failed.
+    discard(entity: Entity): bool {
+        let sql = Text.of("delete from ");
+        sql.addLiteral(entity.table());
+        sql.addLiteral(" where id = :id");
+        let statement = this.database.ask(sql);
+        statement.giveNumber("id", this.idOf(entity));
+        return statement.finished();
+    }
+
+    // Fills an entity with the one that has an id; false if there is none.
+    fetch(entity: Entity, id: int): bool {
+        let query = Text.of("from ");
+        query.addLiteral(entity.table());
+        query.addLiteral(" where id = :id");
+        let found = this.search(entity, query);
+        found.giveNumber("id", id);
+        let there = found.advance();
+        if (there) { found.into(entity); }
+        found.finish();
+        return there;
+    }
+
+    // Finds entities of a class, as "from Door where street = :street order by house":
+    //
+    //     let found = models.find(Door.blank(), "from Door order by house");
+    //     while (found.advance()) {
+    //         let door = Door.blank();
+    //         found.into(door);
+    //     }
+    find(entity: Entity, query: string): Found { return this.search(entity, Text.of(query)); }
+
+    private search(entity: Entity, query: Text): Found {
+        let columns = ColumnList.of(entity);
+        let sql = Text.of("select id, ");
+        sql.addText(columns.allNames());
+        sql.add(32);
+        sql.addText(query);
+        return Found.of(this.database.ask(sql));
+    }
+
+    // Counts what a question finds: "from Door where house = :house". Its values are given to
+    // what comes back, and total() gives the number, or -1 if it failed.
+    counting(query: string): Found {
+        let sql = Text.of("select count(*) as many ");
+        sql.addLiteral(query);
+        return Found.of(this.database.ask(sql));
+    }
+
+    private idOf(entity: Entity): int { return IdFinder.of(entity).found(); }
+}

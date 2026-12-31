@@ -1,0 +1,20 @@
+// What an entity's map() is called with. Each method takes the field's value, and gives the
+// value the field is to have. As it is, that is the same one; each kind in rows/ does one thing
+// more with what it is told.
+//
+// SPDX-License-Identifier: GPL-2.0-or-later WITH eCos-exception-2.0
+
+import "REeXPlus/text"
+
+class Row {
+    // The entity's id, called "id" in the database.
+    key(id: int): int { return id; }
+
+    column(name: string, value: Text): Text { return value; }
+
+    integer(name: string, value: int): int { return value; }
+
+    // The id of the entity this one belongs to. It has to be there, and when it is
+    // removed, this one is removed with it.
+    owner(name: string, table: string, id: int): int { return id; }
+}

@@ -1,0 +1,13 @@
+// Gives a new entity its id.
+//
+// SPDX-License-Identifier: GPL-2.0-or-later WITH eCos-exception-2.0
+
+import "REeXDB/row"
+
+class IdGiver extends Row {
+    private id: int;
+
+    factory of(id: int) { this.id = id; }
+
+    key(id: int): int { return this.id; }
+}

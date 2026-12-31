@@ -1,0 +1,19 @@
+// Finds the id of an entity.
+//
+// SPDX-License-Identifier: GPL-2.0-or-later WITH eCos-exception-2.0
+
+import "REeXDB/entity"
+import "REeXDB/row"
+
+class IdFinder extends Row {
+    private id: int;
+
+    factory of(entity: Entity) { entity.map(this); }
+
+    key(id: int): int {
+        this.id = id;
+        return id;
+    }
+
+    found(): int { return this.id; }
+}

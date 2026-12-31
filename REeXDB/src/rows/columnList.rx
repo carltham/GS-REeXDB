@@ -1,0 +1,43 @@
+// The columns of an entity, as the lists that SQL needs.
+//
+// SPDX-License-Identifier: GPL-2.0-or-later WITH eCos-exception-2.0
+
+import "REeXPlus/text"
+import "columns"
+import "REeXDB/entity"
+
+class ColumnList extends Columns {
+    private names: Text;     // street, house
+    private kinds: Text;     // street text not null default '', house ...
+    private values: Text;    // :street, :house
+    private changes: Text;   // street = :street, house = :house
+
+    factory of(entity: Entity) {
+        this.names = Text.create();
+        this.kinds = Text.create();
+        this.values = Text.create();
+        this.changes = Text.create();
+        entity.map(this);
+    }
+
+    describe(name: string, column: Text): void {
+        if (this.names.length() > 0) {
+            this.names.addLiteral(", ");
+            this.kinds.addLiteral(", ");
+            this.values.addLiteral(", ");
+            this.changes.addLiteral(", ");
+        }
+        this.names.addLiteral(name);
+        this.kinds.addText(column);
+        this.values.addLiteral(":");
+        this.values.addLiteral(name);
+        this.changes.addLiteral(name);
+        this.changes.addLiteral(" = :");
+        this.changes.addLiteral(name);
+    }
+
+    allNames(): Text { return this.names; }
+    allKinds(): Text { return this.kinds; }
+    allValues(): Text { return this.values; }
+    allChanges(): Text { return this.changes; }
+}

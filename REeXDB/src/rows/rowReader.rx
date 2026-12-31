@@ -1,0 +1,18 @@
+// Fills an entity with the values that a statement found.
+//
+// SPDX-License-Identifier: GPL-2.0-or-later WITH eCos-exception-2.0
+
+import "REeXPlus/text"
+import "REeXDB/row"
+import "REeXDB/statement"
+
+class RowReader extends Row {
+    private statement: Statement;
+
+    factory from(statement: Statement) { this.statement = statement; }
+
+    key(id: int): int { return this.statement.numberAt("id"); }
+    column(name: string, value: Text): Text { return this.statement.textAt(name); }
+    integer(name: string, value: int): int { return this.statement.numberAt(name); }
+    owner(name: string, table: string, id: int): int { return this.statement.numberAt(name); }
+}

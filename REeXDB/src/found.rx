@@ -1,0 +1,31 @@
+// What a question found, one entity at a time.
+//
+// SPDX-License-Identifier: GPL-2.0-or-later WITH eCos-exception-2.0
+
+import "REeXPlus/text"
+import "entity"
+import "REeXDB/rows/rowReader"
+import "statement"
+
+class Found {
+    private statement: Statement;
+
+    factory of(statement: Statement) { this.statement = statement; }
+
+    giveText(name: string, value: Text): void { this.statement.giveText(name, value); }
+    giveNumber(name: string, value: int): void { this.statement.giveNumber(name, value); }
+
+    // As in Statement.
+    advance(): bool { return this.statement.advance(); }
+    hasFailed(): bool { return this.statement.hasFailed(); }
+    finish(): void { this.statement.finish(); }
+
+    into(entity: Entity): void { entity.map(RowReader.from(this.statement)); }
+
+    total(): int {
+        let many = 0 - 1;
+        if (this.statement.advance()) { many = this.statement.numberAt("many"); }
+        this.statement.finish();
+        return many;
+    }
+}

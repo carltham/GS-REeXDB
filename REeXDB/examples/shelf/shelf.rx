@@ -1,0 +1,25 @@
+// A shelf in a room.
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+import "REeXPlus/text"
+import "REeXDB/entity"
+import "REeXDB/row"
+
+class Shelf implements Entity {
+    private id: int;
+    private room: Text;
+
+    factory blank() { }
+    factory in(room: Text) { this.room = room; }
+
+    table(): string { return "Shelf"; }
+    map(row: Row): void {
+        this.id = row.key(this.id);
+        this.room = row.column("room", this.room);
+    }
+
+    number(): int { return this.id; }
+    place(): Text { return this.room; }
+    moveTo(room: Text): void { this.room = room; }
+}

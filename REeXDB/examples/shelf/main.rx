@@ -3,73 +3,14 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import "REeXPlus/file"
+import "REeXPlus/arguments"
+import "REeXPlus/stream"
 import "REeXPlus/text"
 import "REeXDB/database"
-import "REeXDB/entity"
-
-class Shelf implements Entity {
-    private id: int;
-    private room: Text;
-
-    factory blank() { }
-    factory in(room: Text) { this.room = room; }
-
-    table(): string { return "Shelf"; }
-    map(row: Row): void {
-        this.id = row.key(this.id);
-        this.room = row.column("room", this.room);
-    }
-
-    number(): int { return this.id; }
-    place(): Text { return this.room; }
-    moveTo(room: Text): void { this.room = room; }
-}
-
-class Book implements Entity {
-    private id: int;
-    private shelf: int;
-    private title: Text;
-    private pages: int;
-
-    factory blank() { }
-    factory on(shelf: int, title: Text, pages: int) {
-        this.shelf = shelf;
-        this.title = title;
-        this.pages = pages;
-    }
-
-    table(): string { return "Book"; }
-    map(row: Row): void {
-        this.id = row.key(this.id);
-        this.shelf = row.owner("shelf", "Shelf", this.shelf);
-        this.title = row.column("title", this.title);
-        this.pages = row.integer("pages", this.pages);
-    }
-
-    called(): Text { return this.title; }
-    length(): int { return this.pages; }
-}
-
-// Shelf as a later version of a program could have it.
-class WiderShelf implements Entity {
-    private id: int;
-    private room: Text;
-    private color: Text;
-    private width: int;
-
-    factory blank() { }
-
-    table(): string { return "Shelf"; }
-    map(row: Row): void {
-        this.id = row.key(this.id);
-        this.room = row.column("room", this.room);
-        this.color = row.column("color", this.color);
-        this.width = row.integer("width", this.width);
-    }
-
-    isPlain(): bool { return this.color.length() == 0 && this.width == 0 && this.room.is("kitchen"); }
-}
+import "REeXDB/models"
+import "book"
+import "shelf"
+import "widerShelf"
 
 class Main {
     factory create() {

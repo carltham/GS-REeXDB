@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later WITH eCos-exception-2.0
 
 import "REeXPlus/text"
+import "statement"
 
 class Database {
     private handle: int;
@@ -30,72 +31,4 @@ class Database {
     rollback(): bool { return this.run("rollback"); }
 
     lastId(): int { return platform("reexdb_last_id", this.handle); }
-}
-
-class Statement {
-    private handle: int;
-    private wrong: bool;
-
-    factory of(handle: int) {
-        this.handle = handle;
-        this.wrong = handle < 0;
-    }
-
-    giveText(name: string, value: Text): void {
-        let called = Bytes.of(name);
-        if (platform("reexdb_give_text", this.handle, called, called.length(), value.bytes(), value.length()) != 0) {
-            this.wrong = true;
-        }
-    }
-
-    giveNumber(name: string, value: int): void {
-        let called = Bytes.of(name);
-        if (platform("reexdb_give_number", this.handle, called, called.length(), value) != 0) { this.wrong = true; }
-    }
-
-    // Goes to the next row; false when there is none left, or when it failed. The
-    // statement is then finished. One that is left before that needs finish().
-    advance(): bool {
-        if (!this.wrong) {
-            let result = platform("reexdb_step", this.handle);
-            if (result == 1) { return true; }
-            if (result < 0) { this.wrong = true; }
-        }
-        this.finish();
-        return false;
-    }
-
-    // Runs it to its end; false if it failed.
-    finished(): bool {
-        while (this.advance()) { }
-        return !this.wrong;
-    }
-
-    // Whether something has gone wrong, also when advance() has said there is no more.
-    hasFailed(): bool { return this.wrong; }
-
-    finish(): void {
-        platform("reexdb_finish", this.handle);
-        this.handle = 0 - 1;
-    }
-
-    columnPlace(column: string): int {
-        let called = Bytes.of(column);
-        let place = platform("reexdb_column", this.handle, called, called.length());
-        if (place < 0) { this.wrong = true; }
-        return place;
-    }
-
-    textAt(column: string): Text {
-        let place = this.columnPlace(column);
-        let size = platform("reexdb_size", this.handle, place);
-        let text = Text.create();
-        if (size > 0) {
-            let bytes = Bytes.create(size);
-            if (platform("reexdb_text", this.handle, place, bytes, size) == 0) { text.addBytes(bytes, size); }
-        }
-        return text;
-    }
-
-    numberAt(column: string): int { return platform("reexdb_number", this.handle, this.columnPlace(column)); }
 }

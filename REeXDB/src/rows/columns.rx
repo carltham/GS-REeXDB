@@ -1,0 +1,35 @@
+// A row that is told what each column is in SQL. Each kind says in describe() what it does with it.
+//
+// SPDX-License-Identifier: GPL-2.0-or-later WITH eCos-exception-2.0
+
+import "REeXPlus/text"
+import "REeXDB/row"
+
+class Columns extends Row {
+    column(name: string, value: Text): Text {
+        this.describe(name, this.columnInSql(name, "text not null default ''"));
+        return value;
+    }
+
+    integer(name: string, value: int): int {
+        this.describe(name, this.columnInSql(name, "integer not null default 0"));
+        return value;
+    }
+
+    owner(name: string, table: string, id: int): int {
+        let column = this.columnInSql(name, "integer references ");
+        column.addLiteral(table);
+        column.addLiteral("(id) on delete cascade");
+        this.describe(name, column);
+        return id;
+    }
+
+    describe(name: string, column: Text): void { }
+
+    private columnInSql(name: string, kind: string): Text {
+        let column = Text.of(name);
+        column.add(32);
+        column.addLiteral(kind);
+        return column;
+    }
+}

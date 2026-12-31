@@ -1,0 +1,25 @@
+// Gives an entity's values to a statement that saves it.
+//
+// SPDX-License-Identifier: GPL-2.0-or-later WITH eCos-exception-2.0
+
+import "REeXPlus/text"
+import "REeXDB/row"
+import "REeXDB/statement"
+
+class RowWriter extends Row {
+    private statement: Statement;
+
+    factory to(statement: Statement) { this.statement = statement; }
+
+    column(name: string, value: Text): Text {
+        this.statement.giveText(name, value);
+        return value;
+    }
+
+    integer(name: string, value: int): int {
+        this.statement.giveNumber(name, value);
+        return value;
+    }
+
+    owner(name: string, table: string, id: int): int { return this.integer(name, id); }
+}
