@@ -2,7 +2,7 @@
   "name": "REeXDB",
   "source": "src",
   "folders": { "shelf": "examples/shelf" },
-  "needs": ["REeXPlus"],
+  "needs": ["REeXPlus", "REeXT"],
   "c": {
     "files": ["src/database.c"],
     "headers": ["src/database.h"],
